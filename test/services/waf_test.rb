@@ -518,6 +518,8 @@ class WafTest < ActiveSupport::TestCase
   end
 
   test "low severity requires 5 violations to reach threshold" do
+    # Five violations equal the threshold exactly; one second of decay misses it.
+    freeze_time
     Beskar.configuration.waf[:score_threshold] = 150
 
     ip = "10.0.0.121"

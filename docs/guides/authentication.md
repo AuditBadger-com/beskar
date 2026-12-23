@@ -94,7 +94,9 @@ class SessionsController < ApplicationController
   include Beskar::Controllers::SecurityTracking
 
   allow_unauthenticated_access only: %i[new create]
-  before_action -> { admit_authentication_attempt(User, :user) }, only: :create
+  before_action -> {
+    admit_authentication_attempt(User, :user, credentials: {email_address: params[:email_address]})
+  }, only: :create
 
   def create
     if (user = User.authenticate_by(params.permit(:email_address, :password)))
@@ -108,9 +110,19 @@ class SessionsController < ApplicationController
 end
 ```
 
-For custom identity fields, pass an explicit identity-only hash through
-`admit_authentication_attempt(User, :user, credentials: {...})`. Match the identity
-lookup used by your authentication code. Never include passwords in that hash.
+Always pass `credentials:` as an identity-only hash, read from the same request
+field the action verifies. If the two differ, attempts are counted against one
+account while the password is checked for another. An action that verifies
+`params[:user][:email_address]` must pass that value instead. Never include
+passwords in that hash.
+
+Earlier versions of this example omitted `credentials:`, which let a login request
+with an extra `user[email_address]` field bypass the per-account limit. Update
+controllers copied from it. When `credentials:` is omitted, Beskar compares the
+top-level identity with the one under `params[scope]` and denies the request with
+403 (`identity_conflict`) if they differ. In monitor mode, or for a whitelisted
+address, it logs a warning and allows the request. It cannot detect an action that
+reads the identity from any other field.
 
 The session-creation block runs in a retryable database transaction; restrict it
 to session creation and response-cookie assignment, not external notifications or

@@ -1,7 +1,9 @@
 module Beskar
   module Controllers
     # Rails-native integration:
-    # before_action -> { admit_authentication_attempt(User, :user) }, only: :create
+    # before_action -> {
+    #   admit_authentication_attempt(User, :user, credentials: {email_address: params[:email_address]})
+    # }, only: :create
     # After User.authenticate_by succeeds:
     # return unless complete_authentication(user) { start_new_session_for(user) }
     # Existing-session readers must also call user.beskar_access_allowed?(request).
@@ -11,14 +13,26 @@ module Beskar
       private
 
       # Run before password verification. Credentials are identity fields only;
-      # passwords must never be included in a persistent counter key.
+      # passwords must never be included in a persistent counter key. Pass the
+      # identity the action verifies: without it the hook can only guess which
+      # request field that is, so contradictory fields are denied.
       def admit_authentication_attempt(model, scope = :user, credentials: nil)
-        values = params[scope].is_a?(ActionController::Parameters) ? params[scope] : params
-        key = model.attribute_names.include?("email_address") ? :email_address : :email
-        credentials ||= {key => values[key]}
-        user = model.find_by(credentials)
-        @beskar_authentication_attempt = Services::AuthenticationAttempt.reserve(request,
-          model: model, scope: scope, user: user, credentials: credentials, cache: true)
+        unless credentials
+          key = model.attribute_names.include?("email_address") ? :email_address : :email
+          identities = submitted_identities(scope, key)
+          credentials = {key => identities.first}
+        end
+        conflict = identities.present? && identities.many?
+        if conflict && Services::RequestContext.enforce?(Services::RequestContext.ip(request))
+          # Neither identity can be trusted, so only the address is charged.
+          @beskar_authentication_attempt = Services::AuthenticationAttempt.reserve(request,
+            model: model, scope: scope, cache: true)
+          @beskar_authentication_attempt.deny!(:identity_conflict) if @beskar_authentication_attempt.allowed?
+        else
+          Beskar::Logger.warn("Login request carries contradictory identities; enforcement would deny it") if conflict
+          @beskar_authentication_attempt = Services::AuthenticationAttempt.reserve(request,
+            model: model, scope: scope, user: model.find_by(credentials), credentials: credentials, cache: true)
+        end
         return true if @beskar_authentication_attempt.allowed?
 
         model.track_failed_authentication(request, scope, attempt: @beskar_authentication_attempt)
@@ -27,6 +41,13 @@ module Beskar
       rescue Services::AuthenticationAttempt::Unavailable, ActiveRecord::ActiveRecordError
         render_authentication_response(Services::AuthenticationAttempt.unavailable_response)
         false
+      end
+
+      # Distinct identities at params[scope] and at the top level, nested first.
+      # Parameter wrapping legitimately repeats one value in both places.
+      def submitted_identities(scope, key)
+        nested = params[scope][key] if params[scope].is_a?(ActionController::Parameters)
+        [nested, params[key]].compact.uniq
       end
 
       # The preferred Rails-native API. Final audit persistence happens after the

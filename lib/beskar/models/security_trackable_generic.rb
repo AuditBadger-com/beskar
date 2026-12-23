@@ -16,8 +16,9 @@ module Beskar
         # Track failed authentication attempt without a user context
         # Used when authentication fails and we don't have a user object
         def track_failed_authentication(request, scope, attempt: nil)
-          attempted_email = extract_attempted_email(request, scope)
           attempt ||= Services::AuthenticationAttempt.current(request, scope)
+          # The admitted identity is authoritative; request fields can disagree.
+          attempted_email = attempt&.attempted_email || extract_attempted_email(request, scope)
           unless attempt
             key = attribute_names.include?("email_address") ? :email_address : :email
             credentials = attempted_email ? {key => attempted_email} : {}
@@ -31,7 +32,6 @@ module Beskar
             attempt = Services::AuthenticationAttempt.reserve(request, model: self, scope: scope,
               user: user, credentials: credentials)
           end
-          attempted_email ||= attempt.attempted_email
           return attempt.event if attempt.completed
 
           attempt.completed = true
@@ -62,14 +62,13 @@ module Beskar
         private
 
         def extract_attempted_email(request, scope)
-          # Try different param patterns based on scope
-          request.params.dig(scope.to_s, "email") ||
-            request.params.dig(scope.to_s, "email_address") ||
-            request.params.dig("devise_user", "email") ||
-            request.params.dig("user", "email") ||
-            request.params.dig("user", "email_address") ||
-            request.params.dig("email_address") ||
-            request.params["email"]
+          # Try different param patterns based on scope. Clients choose the shape,
+          # so a scalar where a hash is expected must not raise and lose the audit.
+          nested = [scope.to_s, "devise_user", "user"].filter_map do |name|
+            values = request.params[name]
+            values["email"] || values["email_address"] if values.is_a?(Hash)
+          end
+          nested.first || request.params["email_address"] || request.params["email"]
         end
 
         def calculate_failure_risk_score(request)

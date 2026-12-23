@@ -3,7 +3,9 @@ class SessionsController < ApplicationController
   include Beskar::Controllers::SecurityTracking
 
   allow_unauthenticated_access only: %i[new create]
-  before_action -> { admit_authentication_attempt(User, :user) }, only: :create
+  before_action -> {
+    admit_authentication_attempt(User, :user, credentials: {email_address: params[:email_address]})
+  }, only: :create
 
   def new
   end

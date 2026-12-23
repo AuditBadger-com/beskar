@@ -11,6 +11,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-23
+
+Security fix for the per-account login limit in Rails-native integrations.
+Controllers copied from the authentication guide need a one-line update.
+
+### Security
+
+- Fixed a bypass of the per-account login limit in the documented Rails-native
+  integration. An extra `user[email_address]` field made the admission hook count
+  a decoy address while the action verified the password of the top-level
+  `email_address`. Failed guesses were also missing from the targeted account's
+  history. Per-IP limits still applied, and the Devise integration is not affected.
+  Reported by [kta1kri](https://github.com/kta1kri)
+  ([GHSA-5wvc-2jj7-f9xx](https://github.com/AuditBadger-com/beskar/security/advisories/GHSA-5wvc-2jj7-f9xx)).
+
+  **Action required:** controllers copied from the guide should pass the identity
+  they verify, as in the updated
+  [authentication guide](docs/guides/authentication.md#rails-native-authentication-required-integration):
+  `admit_authentication_attempt(User, :user, credentials: {email_address: params[:email_address]})`.
+
+### Changed
+
+- `admit_authentication_attempt` without `credentials:` denies a request with 403
+  and reason `identity_conflict` when the top-level identity and the one under
+  `params[scope]` differ. Monitor mode and whitelisted addresses log a warning
+  instead. If the nested hash has no identity, the top-level one is now counted.
+
+### Fixed
+
+- Failed-login audit events record the identity that was admitted, not another
+  email field in the same request.
+- A scalar `user` parameter on a login request no longer suppresses the
+  failed-login and blocked-login audit events.
+
 ## 0.2.1 - 2026-11-04
 
 Bug fixes for monitor mode and requests without a client address, plus
