@@ -11,6 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Added
+
+- Ban changes are published as `ban_created.beskar`, `ban_updated.beskar`, and
+  `ban_removed.beskar` through `ActiveSupport::Notifications`, after the writing
+  transaction commits. `Beskar::BanEvents.subscribe` and `payload_for` give
+  plugins a stable payload (no `details` or `metadata`). Subscriber errors are
+  logged and never fail the ban. Lapsed bans publish nothing until
+  `cleanup_expired!`; mirrors must reconcile against `BannedIp.active`. See
+  [Extensions and ban events](docs/guides/extensions.md).
+
 ## 0.2.1 - 2026-11-04
 
 Bug fixes for monitor mode and requests without a client address, plus

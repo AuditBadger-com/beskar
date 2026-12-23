@@ -144,6 +144,20 @@ class MiddlewareBlockingTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "WAF auto-ban publishes a ban created event after commit" do
+    ip = worker_ip(23)
+    Beskar.configuration.waf[:score_threshold] = 200
+    created = []
+    subscriber = Beskar::BanEvents.subscribe(:created) { |event| created << event.payload }
+
+    3.times { get "/wp-admin/", headers: {"X-Forwarded-For" => ip} }
+
+    assert_equal [ip], created.map { |payload| payload[:ip_address] }
+    assert created.first[:active]
+  ensure
+    ActiveSupport::Notifications.unsubscribe(subscriber)
+  end
+
   test "WAF violations are logged but not blocked in monitor mode" do
     ip = worker_ip(21)
     Beskar.configuration.waf[:enabled] = true

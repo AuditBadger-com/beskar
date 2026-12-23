@@ -15,6 +15,11 @@ module Beskar
     before_validation :sanitize_audit_fields
     after_find :sanitize_audit_fields
     after_commit :clear_legacy_cache
+    # Distinct methods per action: Rails keeps only the last of several
+    # after_*_commit callbacks that name the same method.
+    after_create_commit :publish_created_event
+    after_update_commit :publish_updated_event
+    after_destroy_commit :publish_removed_event
 
     # Permanent is authoritative even for legacy rows with an expired timestamp.
     scope :active, -> { where("permanent = ? OR expires_at > ?", true, Time.current) }
@@ -139,6 +144,19 @@ module Beskar
       IPAddr.new(ip_address.to_s)
     rescue IPAddr::InvalidAddressError
       errors.add(:ip_address, "must be a valid individual IP address")
+    end
+
+    def publish_created_event
+      BanEvents.instrument(BanEvents::CREATED, self)
+    end
+
+    def publish_updated_event
+      return if previous_changes.except("updated_at").empty?
+      BanEvents.instrument(BanEvents::UPDATED, self)
+    end
+
+    def publish_removed_event
+      BanEvents.instrument(BanEvents::REMOVED, self)
     end
 
     def clear_legacy_cache

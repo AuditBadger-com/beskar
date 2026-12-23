@@ -31,6 +31,8 @@ changes from open findings and production validation still required.
   routes, forms, timezones, and browser/CSP behavior.
 - [Notifications and recovery](guides/notifications-and-recovery.md) — opt-in
   delivery jobs and host-owned recovery flows.
+- [Extensions and ban events](guides/extensions.md) — after-commit ban
+  notifications for plugins, payload contract, and expiry reconciliation.
 
 ## Operations
 
