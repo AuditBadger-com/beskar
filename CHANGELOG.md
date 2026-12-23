@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.2.2 - 2026-12-23
+
+Security fix for the per-account login limit in Rails-native integrations.
+Controllers copied from the authentication guide need a one-line update.
+
 ### Security
 
 - Fixed a bypass of the per-account login limit in the documented Rails-native
